@@ -8,11 +8,12 @@ import (
 	"sync"
 )
 
-// HTMLCache manages the cached index.html with injected settings
+// HTMLCache manages the cached index.html with injected settings. Entries are
+// keyed by site brand (see SiteBrandCacheKey) so each branded domain gets its
+// own rendered page; the default brand uses the empty key.
 type HTMLCache struct {
 	mu              sync.RWMutex
-	cachedHTML      []byte
-	etag            string
+	entries         map[string]*CachedHTML
 	baseHTMLHash    string // Hash of the original index.html (immutable after build)
 	settingsVersion uint64 // Incremented when settings change
 }
@@ -25,7 +26,7 @@ type CachedHTML struct {
 
 // NewHTMLCache creates a new HTML cache instance
 func NewHTMLCache() *HTMLCache {
-	return &HTMLCache{}
+	return &HTMLCache{entries: map[string]*CachedHTML{}}
 }
 
 // SetBaseHTML initializes the cache with the base HTML template
@@ -37,37 +38,42 @@ func (c *HTMLCache) SetBaseHTML(baseHTML []byte) {
 	c.baseHTMLHash = hex.EncodeToString(hash[:8]) // First 8 bytes for brevity
 }
 
-// Invalidate marks the cache as stale
+// Invalidate marks every cached brand variant as stale
 func (c *HTMLCache) Invalidate() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	c.settingsVersion++
-	c.cachedHTML = nil
-	c.etag = ""
+	c.entries = map[string]*CachedHTML{}
 }
 
-// Get returns the cached HTML or nil if cache is stale
-func (c *HTMLCache) Get() *CachedHTML {
+// Get returns the cached default-brand HTML or nil if cache is stale
+func (c *HTMLCache) Get() *CachedHTML { return c.GetFor("") }
+
+// GetFor returns the cached HTML of a brand or nil if cache is stale
+func (c *HTMLCache) GetFor(key string) *CachedHTML {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
-	if c.cachedHTML == nil {
+	entry := c.entries[key]
+	if entry == nil {
 		return nil
 	}
-	return &CachedHTML{
-		Content: c.cachedHTML,
-		ETag:    c.etag,
-	}
+	return &CachedHTML{Content: entry.Content, ETag: entry.ETag}
 }
 
-// Set updates the cache with new rendered HTML
-func (c *HTMLCache) Set(html []byte, settingsJSON []byte) {
+// Set updates the default-brand cache with new rendered HTML
+func (c *HTMLCache) Set(html []byte, settingsJSON []byte) { c.SetFor("", html, settingsJSON) }
+
+// SetFor updates the cache of a brand with new rendered HTML
+func (c *HTMLCache) SetFor(key string, html []byte, settingsJSON []byte) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	c.cachedHTML = html
-	c.etag = c.generateETag(settingsJSON)
+	if c.entries == nil {
+		c.entries = map[string]*CachedHTML{}
+	}
+	c.entries[key] = &CachedHTML{Content: html, ETag: c.generateETag(settingsJSON)}
 }
 
 // generateETag creates an ETag from base HTML hash + settings hash

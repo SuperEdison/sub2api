@@ -29,6 +29,9 @@ func (s *PaymentService) GetWebhookProvider(ctx context.Context, providerKey, ou
 // GetWebhookProviders returns provider candidates that can verify the webhook.
 // Official WeChat Pay may require multiple candidates because the callback body
 // cannot be bound to a merchant before decryption.
+// With several enabled Stripe accounts, events that cannot be bound to an
+// order's instance are verified against every enabled Stripe instance: each
+// account signs with its own webhook secret, so only the owner verifies.
 func (s *PaymentService) GetWebhookProviders(ctx context.Context, providerKey, outTradeNo string) ([]payment.Provider, error) {
 	if outTradeNo != "" {
 		order, err := s.entClient.PaymentOrder.Query().Where(paymentorder.OutTradeNo(outTradeNo)).Only(ctx)
@@ -55,6 +58,9 @@ func (s *PaymentService) GetWebhookProviders(ctx context.Context, providerKey, o
 				return s.getEnabledWebhookProvidersByKey(ctx, providerKey)
 			}
 			if !s.webhookRegistryFallbackAllowed(ctx, providerKey) {
+				if webhookSignedPerInstance(providerKey) {
+					return s.getEnabledWebhookProvidersByKey(ctx, providerKey)
+				}
 				return nil, fmt.Errorf("webhook provider fallback is ambiguous for %s", providerKey)
 			}
 			s.EnsureProviders(ctx)
@@ -71,6 +77,9 @@ func (s *PaymentService) GetWebhookProviders(ctx context.Context, providerKey, o
 	}
 
 	if !s.webhookRegistryFallbackAllowed(ctx, providerKey) {
+		if webhookSignedPerInstance(providerKey) {
+			return s.getEnabledWebhookProvidersByKey(ctx, providerKey)
+		}
 		return nil, fmt.Errorf("webhook provider fallback is ambiguous for %s", providerKey)
 	}
 
@@ -145,4 +154,11 @@ func (s *PaymentService) getEnabledWebhookProvidersByKey(ctx context.Context, pr
 		return nil, payment.ErrProviderNotFound
 	}
 	return providers, nil
+}
+
+// webhookSignedPerInstance reports whether a provider's webhook signature is
+// bound to one account (Stripe: per-endpoint signing secret), so trying every
+// enabled instance can never attribute an event to the wrong account.
+func webhookSignedPerInstance(providerKey string) bool {
+	return strings.TrimSpace(providerKey) == payment.TypeStripe
 }

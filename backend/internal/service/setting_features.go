@@ -289,8 +289,11 @@ func parseAuditLogRetentionDays(value string) int {
 	return n
 }
 
-// GetSiteName 获取网站名称
+// GetSiteName 获取网站名称（请求来自品牌域名时用该品牌的站名）
 func (s *SettingService) GetSiteName(ctx context.Context) string {
+	if brand := s.siteDomainBrandForContext(ctx); brand != nil && strings.TrimSpace(brand.SiteName) != "" {
+		return strings.TrimSpace(brand.SiteName)
+	}
 	value, err := s.settingRepo.GetValue(ctx, SettingKeySiteName)
 	if err != nil || value == "" {
 		return "Sub2API"

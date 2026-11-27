@@ -158,10 +158,25 @@ func (lb *DefaultLoadBalancer) queryEnabledInstances(
 			matched = append(matched, inst)
 		}
 	}
+	// Domain binding: a.com only routes to instances bound to a.com (or, if
+	// none are, to unbound instances) — never to another domain's instance.
+	matched = FilterByRequestHost(matched, RequestHostFromContext(ctx), lb.instanceBindDomains)
 	if len(matched) == 0 {
 		return nil, fmt.Errorf("no enabled instance for payment type %s", paymentType)
 	}
 	return matched, nil
+}
+
+// instanceBindDomains returns the parsed bindDomains of an instance config.
+func (lb *DefaultLoadBalancer) instanceBindDomains(inst *dbent.PaymentProviderInstance) []string {
+	if inst == nil {
+		return nil
+	}
+	cfg, err := lb.decryptConfig(inst.Config)
+	if err != nil || cfg == nil {
+		return nil
+	}
+	return ParseBindDomains(cfg[ConfigKeyBindDomains])
 }
 
 // attachDailyUsage queries daily usage for each instance in a single pass.

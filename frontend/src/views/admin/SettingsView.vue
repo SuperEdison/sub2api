@@ -6918,6 +6918,9 @@
               </button>
             </div>
           </div>
+
+          <!-- Per-domain branding -->
+          <DomainBrandsSettings />
 	        </div>
 	        <!-- /Tab: General -->
 
@@ -9005,6 +9008,7 @@ import {
   type RechargeBonusTierDraft,
 } from "@/utils/rechargeBonus";
 import RegistrationEmailBlacklistEditor from "@/components/admin/settings/RegistrationEmailBlacklistEditor.vue";
+import DomainBrandsSettings from "@/components/admin/settings/DomainBrandsSettings.vue";
 import OpenAIFastPolicyUserSelector from "@/views/admin/settings/OpenAIFastPolicyUserSelector.vue";
 import { useClipboard } from "@/composables/useClipboard";
 import {

@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/url"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/payment"
 	stripe "github.com/stripe/stripe-go/v85"
@@ -16,6 +19,13 @@ import (
 const (
 	stripeEventPaymentSuccess = "payment_intent.succeeded"
 	stripeEventPaymentFailed  = "payment_intent.payment_failed"
+
+	// stripeConfigEgressProxy pins this Stripe account's outbound API traffic
+	// to a fixed proxy (e.g. http://10.0.5.12:3128) so every account has its
+	// own egress IP instead of the shared NAT gateway.
+	stripeConfigEgressProxy = "egressProxy"
+	// stripeHTTPTimeout matches stripe-go's default client timeout.
+	stripeHTTPTimeout = 80 * time.Second
 )
 
 // Stripe implements the payment.CancelableProvider interface for Stripe payments.
@@ -26,6 +36,8 @@ type Stripe struct {
 	mu          sync.Mutex
 	initialized bool
 	sc          *stripe.Client
+	// httpClient is non-nil when egressProxy is configured.
+	httpClient *http.Client
 }
 
 // NewStripe creates a new Stripe provider instance.
@@ -39,17 +51,61 @@ func NewStripe(instanceID string, config map[string]string) (*Stripe, error) {
 		return nil, fmt.Errorf("stripe config currency: %w", err)
 	}
 	cfg["currency"] = currency
+	httpClient, err := newStripeEgressHTTPClient(cfg[stripeConfigEgressProxy])
+	if err != nil {
+		return nil, err
+	}
 	return &Stripe{
 		instanceID: instanceID,
 		config:     cfg,
+		httpClient: httpClient,
 	}, nil
+}
+
+// newStripeEgressHTTPClient returns an HTTP client that always dials through
+// the configured proxy, or nil when no proxy is configured. With a fixed
+// Proxy the transport never falls back to a direct connection: if the proxy
+// is down, Stripe calls fail instead of leaking out through the NAT IP.
+func newStripeEgressHTTPClient(raw string) (*http.Client, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	proxyURL, err := url.Parse(raw)
+	if err != nil {
+		return nil, fmt.Errorf("stripe config egressProxy: invalid URL")
+	}
+	switch strings.ToLower(proxyURL.Scheme) {
+	case "http", "https", "socks5", "socks5h":
+	default:
+		return nil, fmt.Errorf("stripe config egressProxy: scheme must be http, https, socks5 or socks5h")
+	}
+	if proxyURL.Hostname() == "" || proxyURL.Port() == "" {
+		return nil, fmt.Errorf("stripe config egressProxy: must include host and port, e.g. http://10.0.5.12:3128")
+	}
+	if (proxyURL.Path != "" && proxyURL.Path != "/") || proxyURL.RawQuery != "" || proxyURL.Fragment != "" {
+		return nil, fmt.Errorf("stripe config egressProxy: must not contain a path, query or fragment")
+	}
+	transport, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		return nil, fmt.Errorf("stripe config egressProxy: unsupported default transport")
+	}
+	transport = transport.Clone()
+	transport.Proxy = http.ProxyURL(proxyURL)
+	return &http.Client{Timeout: stripeHTTPTimeout, Transport: transport}, nil
 }
 
 func (s *Stripe) ensureInit() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.initialized {
-		s.sc = stripe.NewClient(s.config["secretKey"])
+		var opts []stripe.ClientOption
+		if s.httpClient != nil {
+			opts = append(opts, stripe.WithBackends(stripe.NewBackendsWithConfig(&stripe.BackendConfig{
+				HTTPClient: s.httpClient,
+			})))
+		}
+		s.sc = stripe.NewClient(s.config["secretKey"], opts...)
 		s.initialized = true
 	}
 }
@@ -135,9 +191,10 @@ func (s *Stripe) CreatePayment(ctx context.Context, req payment.CreatePaymentReq
 	}
 
 	return &payment.CreatePaymentResponse{
-		TradeNo:      pi.ID,
-		ClientSecret: pi.ClientSecret,
-		Currency:     currency,
+		TradeNo:        pi.ID,
+		ClientSecret:   pi.ClientSecret,
+		PublishableKey: strings.TrimSpace(s.config[payment.ConfigKeyPublishableKey]),
+		Currency:       currency,
 	}, nil
 }
 

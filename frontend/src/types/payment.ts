@@ -218,6 +218,8 @@ export interface CreateOrderResult {
   pay_url?: string
   qr_code?: string
   client_secret?: string
+  /** Stripe publishable key of the account that created the PaymentIntent */
+  publishable_key?: string
   intent_id?: string
   currency?: string
   country_code?: string

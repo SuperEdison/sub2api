@@ -482,6 +482,14 @@ export default {
     airwallexPay: 'Airwallex 支付',
     stripePay: '立即支付',
     stripeSuccessProcessing: '支付成功，正在处理订单...',
+    cashier: {
+      paymentAmount: '支付金额',
+      orderId: '订单号：{id}',
+      payAmount: '支付 {amount}',
+      walletDivider: '或使用银行卡支付',
+      secureNote: '支付信息由 Stripe 安全处理，卡号不会经过我们的服务器。',
+      back: '返回充值',
+    },
     stripePopup: {
       redirecting: '正在跳转到支付页面...',
       loadingQr: '正在获取微信支付二维码...',

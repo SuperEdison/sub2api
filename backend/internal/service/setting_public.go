@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Wei-Shaw/sub2api/internal/pkg/sitehost"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
 )
 
@@ -145,7 +146,11 @@ func buildLoginAgreementRevision(updatedAt string, docs []LoginAgreementDocument
 }
 
 // GetFrontendURL 获取前端基础URL（数据库优先，fallback 到配置文件）
+// 多域名品牌：请求来自某个品牌域名时，用该品牌的站点地址（邮件 / OAuth 链接不跳回主站）。
 func (s *SettingService) GetFrontendURL(ctx context.Context) string {
+	if v := brandFrontendURL(ctx, s.siteDomainBrandForContext(ctx)); v != "" {
+		return v
+	}
 	val, err := s.settingRepo.GetValue(ctx, SettingKeyFrontendURL)
 	if err == nil && strings.TrimSpace(val) != "" {
 		return strings.TrimSpace(val)
@@ -183,6 +188,7 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 		SettingKeySiteName,
 		SettingKeySiteLogo,
 		SettingKeySiteSubtitle,
+		SettingKeySiteDomainBrands,
 		SettingKeyAPIBaseURL,
 		SettingKeyContactInfo,
 		SettingKeyDocURL,
@@ -299,7 +305,7 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 		balanceLowNotifyThreshold = v
 	}
 
-	return &PublicSettings{
+	publicSettings := &PublicSettings{
 		RegistrationEnabled:                 settings[SettingKeyRegistrationEnabled] == "true",
 		EmailVerifyEnabled:                  emailVerifyEnabled,
 		ForceEmailOnThirdPartySignup:        settings[SettingKeyForceEmailOnThirdPartySignup] == "true",
@@ -378,7 +384,13 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 		RiskControlEnabled: settings[SettingKeyRiskControlEnabled] == "true",
 
 		AllowUserViewErrorRequests: settings[SettingKeyAllowUserViewErrorRequests] == "true",
-	}, nil
+	}
+	// 多域名品牌：按访问域名覆盖站名 / Logo / 链接等（未配置时与原来一致）。
+	if host := sitehost.FromContext(ctx); host != "" {
+		brand, _ := matchSiteDomainBrand(ParseSiteDomainBrands(settings[SettingKeySiteDomainBrands]), host)
+		applySiteDomainBrand(publicSettings, brand)
+	}
+	return publicSettings, nil
 }
 
 // channelMonitorIntervalMin / channelMonitorIntervalMax bound the default interval
@@ -812,6 +824,11 @@ func (s *SettingService) GetFrameSrcOrigins(ctx context.Context) ([]string, erro
 	// all custom menu items (including admin-only, since CSP must allow all iframes)
 	for _, item := range parseCustomMenuItemURLs(settings.CustomMenuItems) {
 		addOrigin(item)
+	}
+
+	// per-domain brand home pages (CSP is shared by all domains)
+	for _, brand := range ParseSiteDomainBrands(s.siteDomainBrandsRaw(ctx)) {
+		addOrigin(brand.HomeContent)
 	}
 
 	return origins, nil
