@@ -398,21 +398,9 @@ func (s *OpenAPIService) GetCashier(ctx context.Context, token string) (*OpenCas
 	return view, nil
 }
 
-// HandleStripeWebhook processes an event sent to a site account's endpoint.
-// It returns an error only for failures worth a Stripe retry (or a bad
-// signature, which Stripe should also retry once the secret is fixed).
-func (s *OpenAPIService) HandleStripeWebhook(ctx context.Context, accountID string, payload []byte, signature string) error {
-	acc, err := s.settingService.openSiteAccountByID(ctx, accountID)
-	if err != nil {
-		return err
-	}
-	if acc.WebhookSecret == "" {
-		return infraerrors.BadRequest("WEBHOOK_NOT_CONFIGURED", "webhook secret is not configured")
-	}
-	eventType, raw, err := parseOpenStripeWebhook(payload, signature, acc.WebhookSecret)
-	if err != nil {
-		return infraerrors.BadRequest("INVALID_SIGNATURE", "webhook signature verification failed")
-	}
+// handleVerifiedStripeEvent processes an event whose signature acc's signing
+// secret verified. Events about orders that are not acc's are ignored.
+func (s *OpenAPIService) handleVerifiedStripeEvent(ctx context.Context, acc *OpenSiteStripeAccount, eventType string, raw json.RawMessage) error {
 	switch eventType {
 	case "payment_intent.succeeded":
 		var pi stripe.PaymentIntent

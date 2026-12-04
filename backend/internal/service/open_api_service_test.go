@@ -479,7 +479,9 @@ func (h *openHarness) webhook(t *testing.T, eventType string, object any) error 
 	require.NoError(t, err)
 	payload := []byte(fmt.Sprintf(`{"id":"evt_1","object":"event","api_version":%q,"type":%q,"data":{"object":%s}}`, stripe.APIVersion, eventType, raw))
 	signed := webhook.GenerateTestSignedPayload(&webhook.UnsignedPayload{Payload: payload, Secret: "whsec_sr"})
-	return h.svc.HandleStripeWebhook(context.Background(), h.account.ID, payload, signed.Header)
+	claim, err := h.svc.ClaimStripeWebhook(context.Background(), payload, signed.Header)
+	require.True(t, claim.Verified, "the site account's secret verifies the event")
+	return err
 }
 
 // paid creates a recharge and completes it through the success webhook.
@@ -604,7 +606,11 @@ func TestOpenRechargeWebhookRejectsBadSignatureAndMismatchedAmount(t *testing.T)
 
 	raw, _ := json.Marshal(pi)
 	payload := []byte(fmt.Sprintf(`{"id":"evt_1","object":"event","type":"payment_intent.succeeded","data":{"object":%s}}`, raw))
-	require.Error(t, h.svc.HandleStripeWebhook(ctx, h.account.ID, payload, "t=1,v1=bad"))
+	claim, err := h.svc.ClaimStripeWebhook(ctx, payload, "t=1,v1=bad")
+	require.NoError(t, err)
+	require.False(t, claim.Verified, "a bad signature is not ours (the official webhook rejects it)")
+	require.False(t, claim.Handled)
+	require.Zero(t, h.users.balance(v.UserID))
 
 	tampered := *pi
 	tampered.Amount = 1 // paid 0.01 instead of 10.00
@@ -859,13 +865,15 @@ func TestOpenRechargeIsolationAndErrors(t *testing.T) {
 	_, err = h.svc.GetCashier(ctx, forged)
 	require.Error(t, err, "pay link signed with another secret")
 
-	otherAcc, err := h.settings.CreateOpenSiteAccount(ctx, OpenSiteStripeAccountInput{Domains: "sichupian.com", PublishableKey: "pk_2", SecretKey: "sk_2", WebhookSecret: "whsec_other"})
+	_, err = h.settings.CreateOpenSiteAccount(ctx, OpenSiteStripeAccountInput{Domains: "sichupian.com", PublishableKey: "pk_2", SecretKey: "sk_2", WebhookSecret: "whsec_other"})
 	require.NoError(t, err)
 	pi := h.stripe.setStatus("pi_"+v.OrderNo, stripe.PaymentIntentStatusSucceeded)
 	raw, _ := json.Marshal(pi)
 	payload := []byte(fmt.Sprintf(`{"id":"evt_1","object":"event","type":"payment_intent.succeeded","data":{"object":%s}}`, raw))
 	signed := webhook.GenerateTestSignedPayload(&webhook.UnsignedPayload{Payload: payload, Secret: "whsec_other"})
-	require.NoError(t, h.svc.HandleStripeWebhook(ctx, otherAcc.ID, payload, signed.Header))
+	claim, err := h.svc.ClaimStripeWebhook(ctx, payload, signed.Header)
+	require.True(t, claim.Handled)
+	require.Error(t, err)
 	require.Equal(t, OpenRechargePending, h.order(t, v.OrderNo).Status, "another account's webhook cannot settle this order")
 }
 
@@ -912,4 +920,87 @@ func TestOpenSiteAccountValidationAndMasking(t *testing.T) {
 	_, err = settings.openSiteAccountForHost(ctx, "a.com")
 	require.ErrorIs(t, err, ErrOpenSiteStripeUnavailable, "disabled accounts are not used")
 	require.NoError(t, settings.DeleteOpenSiteAccount(ctx, acc.ID))
+}
+
+// --- tests: one Stripe webhook URL for every site and the official payment ---
+
+func (h *openHarness) claimSigned(t *testing.T, eventType string, object any, secret string) (OpenStripeWebhookClaim, error) {
+	t.Helper()
+	raw, err := json.Marshal(object)
+	require.NoError(t, err)
+	payload := []byte(fmt.Sprintf(`{"id":"evt_1","object":"event","api_version":%q,"type":%q,"data":{"object":%s}}`, stripe.APIVersion, eventType, raw))
+	signed := webhook.GenerateTestSignedPayload(&webhook.UnsignedPayload{Payload: payload, Secret: secret})
+	return h.svc.ClaimStripeWebhook(context.Background(), payload, signed.Header)
+}
+
+// secondSite adds bestmirrorai.com with its own Stripe account (signing
+// secret whsec) and a developer key, and returns a pending recharge there.
+func (h *openHarness) secondSite(t *testing.T, whsec string) (*OpenSiteStripeAccountView, *OpenRechargeView) {
+	t.Helper()
+	ctx := context.Background()
+	acc, err := h.settings.CreateOpenSiteAccount(ctx, OpenSiteStripeAccountInput{
+		Name: "BM", Domains: "bestmirrorai.com", PublishableKey: "pk_test_bm", SecretKey: "sk_test_bm", WebhookSecret: whsec, Currency: "usd", CreditRate: 1,
+	})
+	require.NoError(t, err)
+	key, _, err := h.settings.CreateOpenAPIKey(ctx, "BD B", "bestmirrorai.com", "", "")
+	require.NoError(t, err)
+	v, err := h.svc.CreateRecharge(ctx, key, OpenRechargeInput{Email: "b@example.com", Amount: "10", Host: "bestmirrorai.com", ClientIP: "203.0.113.9"})
+	require.NoError(t, err)
+	require.Equal(t, acc.ID, h.order(t, v.OrderNo).AccountID)
+	return acc, v
+}
+
+func TestStripeWebhookKeepsSitesApart(t *testing.T) {
+	h := newOpenHarness(t)
+	_, vB := h.secondSite(t, "whsec_bm")
+	pi := h.stripe.setStatus("pi_"+vB.OrderNo, stripe.PaymentIntentStatusSucceeded)
+
+	// Signed by site A's Stripe account but about site B's order: refused.
+	claim, err := h.claimSigned(t, "payment_intent.succeeded", pi, "whsec_sr")
+	require.True(t, claim.Handled)
+	require.Error(t, err)
+	require.Zero(t, h.users.balance(vB.UserID))
+	require.Equal(t, OpenRechargePending, h.order(t, vB.OrderNo).Status)
+
+	// Signed by site B's own account: credited to site B's order only.
+	claim, err = h.claimSigned(t, "payment_intent.succeeded", pi, "whsec_bm")
+	require.NoError(t, err)
+	require.True(t, claim.Handled)
+	require.Equal(t, OpenRechargeCompleted, h.order(t, vB.OrderNo).Status)
+	require.Equal(t, 10.0, h.users.balance(vB.UserID))
+}
+
+func TestStripeWebhookSharedStripeAccountUsesTheOrdersOwnSite(t *testing.T) {
+	h := newOpenHarness(t)
+	// Both sites use the same Stripe account (same signing secret).
+	_, vB := h.secondSite(t, "whsec_sr")
+	pi := h.stripe.setStatus("pi_"+vB.OrderNo, stripe.PaymentIntentStatusSucceeded)
+
+	claim, err := h.claimSigned(t, "payment_intent.succeeded", pi, "whsec_sr")
+	require.NoError(t, err)
+	require.True(t, claim.Handled)
+	require.Equal(t, OpenRechargeCompleted, h.order(t, vB.OrderNo).Status)
+	require.Equal(t, 10.0, h.users.balance(vB.UserID), "site B's credit rate (1), not site A's (1.5)")
+}
+
+func TestStripeWebhookLeavesOfficialOrdersToTheOfficialPayment(t *testing.T) {
+	h := newOpenHarness(t)
+	official := map[string]any{"id": "pi_official", "object": "payment_intent", "status": "succeeded", "amount": 999, "currency": "usd",
+		"metadata": map[string]string{"orderId": "sub2_20261204abcd"}}
+
+	for _, eventType := range []string{"payment_intent.succeeded", "payment_intent.payment_failed"} {
+		claim, err := h.claimSigned(t, eventType, official, "whsec_sr")
+		require.NoError(t, err)
+		require.True(t, claim.Verified)
+		require.False(t, claim.Handled, "not an open-site order: the official payment handles it")
+	}
+	claim, err := h.claimSigned(t, "charge.refunded", map[string]any{"id": "ch_x", "object": "charge", "payment_intent": "pi_official"}, "whsec_sr")
+	require.NoError(t, err)
+	require.False(t, claim.Handled)
+
+	// Not signed by any site account: left to the official payment as well.
+	claim, err = h.claimSigned(t, "payment_intent.succeeded", official, "whsec_other")
+	require.NoError(t, err)
+	require.False(t, claim.Verified)
+	require.False(t, claim.Handled)
 }

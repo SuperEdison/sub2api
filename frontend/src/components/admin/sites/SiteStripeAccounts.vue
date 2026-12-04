@@ -35,8 +35,8 @@
         <div class="space-y-1 rounded bg-gray-50 p-2 text-xs text-gray-600 dark:bg-dark-800 dark:text-gray-300">
           <p class="flex flex-wrap items-center gap-2">
             <span>{{ t('admin.sites.stripe.webhookUrl') }}:</span>
-            <code class="break-all font-mono" data-testid="site-stripe-webhook-url">{{ webhookUrl(acc) }}</code>
-            <button type="button" class="text-primary-600 hover:underline" @click="copy(webhookUrl(acc))">{{ copied === webhookUrl(acc) ? t('admin.sites.stripe.copied') : t('admin.sites.stripe.copy') }}</button>
+            <code class="break-all font-mono" data-testid="site-stripe-webhook-url">{{ webhookUrl() }}</code>
+            <button type="button" class="text-primary-600 hover:underline" @click="copy(webhookUrl())">{{ copied === webhookUrl() ? t('admin.sites.stripe.copied') : t('admin.sites.stripe.copy') }}</button>
           </p>
           <p>{{ t('admin.sites.stripe.webhookEvents') }}: <code class="font-mono">{{ WEBHOOK_EVENTS.join(', ') }}</code></p>
           <p v-if="!acc.webhook_secret_set" class="text-amber-600">{{ t('admin.sites.stripe.webhookSecretMissing') }}</p>
@@ -170,8 +170,9 @@ const copied = ref('')
 
 const accounts = computed(() => all.value.filter((a) => domainsOverlap(a.domains, props.domains)))
 
-function webhookUrl(acc: OpenSiteAccount): string {
-  return `https://${primaryDomain(props.domains) || 'your-domain.com'}/api/v1/open/webhook/stripe/${acc.id}`
+// 和官方支付共用同一个 Stripe webhook 地址（后端按订单分给开放充值或官方支付）
+function webhookUrl(): string {
+  return `https://${primaryDomain(props.domains) || 'your-domain.com'}/api/v1/payment/webhook/stripe`
 }
 
 function otherDomains(acc: OpenSiteAccount): string[] {

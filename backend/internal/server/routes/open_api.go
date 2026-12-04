@@ -17,8 +17,8 @@ const (
 )
 
 // RegisterOpenAPIRoutes registers the open-site recharge feature: the
-// developer API (key bound to the request domain + IP whitelist), the public
-// pay-link endpoint of the cashier page and the site Stripe webhooks.
+// developer API (key bound to the request domain + IP whitelist) and the public
+// pay-link endpoint of the cashier page.
 func RegisterOpenAPIRoutes(v1 *gin.RouterGroup, h *handler.OpenAPIHandler, redisClient *redis.Client) {
 	limiter := ratelimit.NewRateLimiter(redisClient)
 
@@ -26,8 +26,8 @@ func RegisterOpenAPIRoutes(v1 *gin.RouterGroup, h *handler.OpenAPIHandler, redis
 	{
 		// Public: the cashier page resolves its signed pay link here.
 		open.GET("/pay/:token", limiter.Limit("open-api-pay-link", openAPIPayLinkRateLimit, openAPIRateLimitWindow), h.GetPayLink)
-		// Public: Stripe webhooks of the site accounts (signature verified).
-		open.POST("/webhook/stripe/:account_id", h.StripeWebhook)
+		// Stripe webhooks of the site accounts arrive at the official Stripe
+		// webhook URL (see handler.SharedStripeWebhook).
 
 		keyed := open.Group("")
 		keyed.Use(limiter.Limit("open-api", openAPIRateLimit, openAPIRateLimitWindow))

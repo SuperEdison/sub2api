@@ -46,7 +46,7 @@ describe('SiteStripeAccounts', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0].text()).toContain('SR main')
     expect(rows[0].text()).toContain('sk_live_…abcd')
-    expect(wrapper.get('[data-testid="site-stripe-webhook-url"]').text()).toBe('https://skillrun.app/api/v1/open/webhook/stripe/acc1')
+    expect(wrapper.get('[data-testid="site-stripe-webhook-url"]').text()).toBe('https://skillrun.app/api/v1/payment/webhook/stripe')
   })
 
   it('creates an account bound to the site domains', async () => {

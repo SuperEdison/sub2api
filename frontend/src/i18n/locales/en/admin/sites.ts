@@ -64,7 +64,7 @@ export default {
       publishableKey: 'Publishable key (pk_live_...)',
       secretKey: 'Secret key (sk_live_... or rk_live_...)',
       webhookSecret: 'Webhook signing secret (whsec_...)',
-      webhookSecretHint: 'After saving, the webhook URL is shown below. Create the webhook in Stripe with it and paste its signing secret here.',
+      webhookSecretHint: 'After saving, the webhook URL is shown below (the same URL as the official payment for on-site recharges and subscriptions). Create the webhook in Stripe with it and paste its signing secret here. If this Stripe account also collects on-site payments, enter the same signing secret in its Stripe instance under Payment settings too.',
       webhookSecretMissing: 'No webhook signing secret yet: payments are only credited by queries or the background job, and refunds and disputes are not received.',
       secretKeep: 'Leave empty to keep',
       currency: 'Currency',

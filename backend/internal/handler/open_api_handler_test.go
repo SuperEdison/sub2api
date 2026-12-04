@@ -59,7 +59,7 @@ func TestOpenAPIRequireKey(t *testing.T) {
 	key, secret, err := settings.CreateOpenAPIKey(ctx, "BD A", "a.com,www.a.com", "", "")
 	require.NoError(t, err)
 
-	h := NewOpenAPIHandler(service.NewOpenAPIService(nil, nil, settings, nil, nil, nil))
+	h := NewOpenAPIHandler(service.NewOpenAPIService(nil, nil, settings, nil, nil, nil), nil)
 	r := gin.New()
 	r.GET("/open/ping", h.RequireKey(), func(c *gin.Context) {
 		c.String(http.StatusOK, openAPIKeyFromContext(c).ID)
@@ -98,7 +98,7 @@ func TestOpenAPIRequireKeyChecksCallerIP(t *testing.T) {
 	_, secret, err := settings.CreateOpenAPIKey(context.Background(), "BD A", "a.com", "203.0.113.9", "")
 	require.NoError(t, err)
 
-	h := NewOpenAPIHandler(service.NewOpenAPIService(nil, nil, settings, nil, nil, nil))
+	h := NewOpenAPIHandler(service.NewOpenAPIService(nil, nil, settings, nil, nil, nil), nil)
 	r := gin.New()
 	require.NoError(t, r.SetTrustedProxies(nil))
 	r.GET("/open/ping", h.RequireKey(), func(c *gin.Context) { c.Status(http.StatusOK) })

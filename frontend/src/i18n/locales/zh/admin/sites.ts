@@ -64,7 +64,7 @@ export default {
       publishableKey: 'Publishable key（pk_live_...）',
       secretKey: 'Secret key（sk_live_... 或 rk_live_...）',
       webhookSecret: 'Webhook 签名密钥（whsec_...）',
-      webhookSecretHint: '保存账户后，下面会给出 webhook 地址；在 Stripe 后台用这个地址建好 webhook，再把它的签名密钥填到这里。',
+      webhookSecretHint: '保存账户后，下面会给出 webhook 地址（和站内充值/订阅的官方支付共用同一个地址）；在 Stripe 后台用它建好 webhook，再把签名密钥填到这里。这个 Stripe 账户如果也用在站内支付，同一个签名密钥也要填到「支付设置」里对应的 Stripe 实例。',
       webhookSecretMissing: '还没填 webhook 签名密钥：付款要靠查单或后台任务才能到账，退款和拒付也收不到。',
       secretKeep: '留空表示不修改',
       currency: '币种',

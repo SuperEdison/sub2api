@@ -2,8 +2,6 @@ package handler
 
 import (
 	"encoding/json"
-	"io"
-	"net/http"
 	"strings"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
@@ -23,11 +21,18 @@ const openStripeWebhookMaxBody = 1 << 20
 // the site Stripe webhooks.
 type OpenAPIHandler struct {
 	openAPIService *service.OpenAPIService
+	// Whether the official payment can verify a Stripe webhook (see
+	// SharedStripeWebhook).
+	officialStripeVerifies func(c *gin.Context, payload []byte) bool
 }
 
 // NewOpenAPIHandler creates the open API handler.
-func NewOpenAPIHandler(openAPIService *service.OpenAPIService) *OpenAPIHandler {
-	return &OpenAPIHandler{openAPIService: openAPIService}
+func NewOpenAPIHandler(openAPIService *service.OpenAPIService, paymentWebhook *PaymentWebhookHandler) *OpenAPIHandler {
+	h := &OpenAPIHandler{openAPIService: openAPIService}
+	if paymentWebhook != nil {
+		h.officialStripeVerifies = paymentWebhook.stripeSignatureVerifies
+	}
+	return h
 }
 
 // OpenAPIUserRequest ensures a user by email.
@@ -139,19 +144,4 @@ func (h *OpenAPIHandler) GetPayLink(c *gin.Context) {
 	}
 	c.Header("Cache-Control", "no-store")
 	response.Success(c, view)
-}
-
-// StripeWebhook receives a site Stripe account's events.
-// POST /api/v1/open/webhook/stripe/:account_id
-func (h *OpenAPIHandler) StripeWebhook(c *gin.Context) {
-	payload, err := io.ReadAll(io.LimitReader(c.Request.Body, openStripeWebhookMaxBody))
-	if err != nil {
-		c.Status(http.StatusBadRequest)
-		return
-	}
-	if err := h.openAPIService.HandleStripeWebhook(c.Request.Context(), c.Param("account_id"), payload, c.GetHeader("Stripe-Signature")); err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-	c.Status(http.StatusOK)
 }
