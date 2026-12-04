@@ -39,6 +39,9 @@ type OpenNotifyPayload struct {
 	Event     string            `json:"event"`
 	CreatedAt time.Time         `json:"created_at"`
 	Data      *OpenRechargeView `json:"data"`
+	// Stripe is what Stripe gave us for this change: the whole Stripe event
+	// when a webhook caused it, else the PaymentIntent fetched from Stripe.
+	Stripe json.RawMessage `json:"stripe,omitempty"`
 }
 
 type openNotifySender interface {
@@ -101,6 +104,7 @@ func (s *OpenAPIService) enqueueNotify(ctx context.Context, order *OpenRechargeO
 		Event:     event,
 		CreatedAt: time.Now().UTC(),
 		Data:      s.view(order, false),
+		Stripe:    openStripeDataFrom(ctx),
 	})
 	if err != nil {
 		slog.Error("[OpenAPI] encode callback failed", "order", order.OrderNo, "error", err)

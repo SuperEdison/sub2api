@@ -97,17 +97,21 @@
 | `recharge.refunded` | 发生退款（部分或全额），余额已按比例扣回 |
 | `recharge.disputed` | 持卡人发起拒付，或拒付状态更新 |
 | `recharge.dispute_closed` | 拒付结束。胜诉会退回扣掉的余额 |
-
-付款失败（如卡被拒）不回调，因为用户还可以在同一链接重试。
+| `recharge.payment_failed` | 一次付款失败（如卡被拒）。每次失败各通知一次，订单仍是 `PENDING`，用户可以在同一链接重试 |
 
 ```json
 {
   "notify_id": "OR20261204103000A1B2C3D4:completed",
   "event": "recharge.completed",
   "created_at": "2026-12-04T10:35:00Z",
-  "data": { "order_no": "...", "merchant_order_no": "...", "status": "COMPLETED", "credit_amount": 10, "...": "与查询接口返回的字段相同" }
+  "data": { "order_no": "...", "merchant_order_no": "...", "status": "COMPLETED", "credit_amount": 10, "...": "与查询接口返回的字段相同" },
+  "stripe": { "id": "evt_...", "object": "event", "type": "payment_intent.succeeded", "data": { "object": { "...": "..." } } }
 }
 ```
+
+- **`stripe`**：Stripe 给我们的原始数据，原样转发：
+  - 由 Stripe 通知触发的回调（付款成功、付款失败、退款、拒付）是完整的 Stripe 事件，字段含义见 Stripe 文档。
+  - 由查单、后台任务或超时关单触发的回调是当时从 Stripe 取到的 PaymentIntent 对象（超时关单时状态是 `canceled`）。
 
 - **验签**：请求头 `X-Open-Signature: t=<时间戳>,v1=<签名>`。签名是用「回调签名密钥」对 `<时间戳>.<原始请求体>` 做 HMAC-SHA256，再转十六进制。签名密钥在后台密钥设置里查看。
 - **确认**：返回任意 2xx 即视为送达。否则按 15 秒、1 分钟、5 分钟、15 分钟、30 分钟、1 小时、2 小时、4 小时、8 小时、8 小时的间隔重试，约 24 小时后放弃。

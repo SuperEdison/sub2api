@@ -26,7 +26,16 @@ func (s *OpenAPIService) recordPaymentFailure(ctx context.Context, acc *OpenSite
 	if err != nil || order == nil {
 		return err
 	}
-	return s.store.SetLastError(ctx, order.OrderNo, describeOpenPaymentError(pi.LastPaymentError))
+	if err := s.store.SetLastError(ctx, order.OrderNo, describeOpenPaymentError(pi.LastPaymentError)); err != nil {
+		return err
+	}
+	// Every failed attempt is reported once (keyed by the Stripe event).
+	if eventID := openStripeEventID(ctx); eventID != "" {
+		if fresh, err := s.store.GetByOrderNo(ctx, order.OrderNo); err == nil {
+			s.enqueueNotify(ctx, fresh, OpenNotifyPaymentFailed, "payment_failed:"+eventID)
+		}
+	}
+	return nil
 }
 
 func describeOpenPaymentError(e *stripe.Error) string {
@@ -117,11 +126,16 @@ func (s *OpenAPIService) ensureCredited(ctx context.Context, acc *OpenSiteStripe
 		if err != nil {
 			return nil, fmt.Errorf("retrieve payment intent: %w", err)
 		}
-		if err := s.fulfillIfPaid(ctx, order, pi); err != nil {
+		// The completed callback carries the payment, not the refund/dispute event.
+		if err := s.fulfillIfPaid(withOpenStripePaymentIntent(ctx, pi), order, pi); err != nil {
 			return nil, err
 		}
 	case OpenRechargePaid:
-		if err := s.credit(ctx, order); err != nil {
+		creditCtx := ctx
+		if pi, err := s.stripe.retrievePaymentIntent(ctx, acc, order.PaymentIntentID); err == nil {
+			creditCtx = withOpenStripePaymentIntent(ctx, pi)
+		}
+		if err := s.credit(creditCtx, order); err != nil {
 			return nil, err
 		}
 	}

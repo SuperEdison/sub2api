@@ -95,7 +95,7 @@ export default {
       ipWhitelistEmpty: '没填 IP 白名单：任何 IP 拿到密钥都能调用，建议填上开发者的服务器 IP。',
       notifyUrl: '回调地址',
       notifyUrlPlaceholder: 'https://开发者的域名/notify',
-      notifyUrlHint: '订单到账、过期、退款、拒付时，我们会 POST 到这个地址（必须是 https），开发者返回 2xx 即算成功，否则会重试约 24 小时。留空则不回调。',
+      notifyUrlHint: '订单到账、付款失败、过期、退款、拒付时，我们会 POST 到这个地址（必须是 https），并附上 Stripe 的原始数据；开发者返回 2xx 即算成功，否则会重试约 24 小时。留空则不回调。',
       notifySecret: '回调签名密钥',
       show: '显示',
       hide: '隐藏',

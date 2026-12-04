@@ -19,11 +19,12 @@ const (
 
 // Callback events sent to the developer.
 const (
-	OpenNotifyCompleted    = "recharge.completed"
-	OpenNotifyExpired      = "recharge.expired"
-	OpenNotifyRefunded     = "recharge.refunded"
-	OpenNotifyDisputed     = "recharge.disputed"
-	OpenNotifyDisputeClose = "recharge.dispute_closed"
+	OpenNotifyCompleted     = "recharge.completed"
+	OpenNotifyExpired       = "recharge.expired"
+	OpenNotifyRefunded      = "recharge.refunded"
+	OpenNotifyDisputed      = "recharge.disputed"
+	OpenNotifyDisputeClose  = "recharge.dispute_closed"
+	OpenNotifyPaymentFailed = "recharge.payment_failed"
 )
 
 // Callback delivery statuses.

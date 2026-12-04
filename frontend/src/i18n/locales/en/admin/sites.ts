@@ -95,7 +95,7 @@ export default {
       ipWhitelistEmpty: 'No IP whitelist: anyone holding the key can call the API. Add the developer\'s server IPs.',
       notifyUrl: 'Callback URL',
       notifyUrlPlaceholder: 'https://developer.example.com/notify',
-      notifyUrlHint: 'We POST here (https only) when an order is credited, expires, is refunded or disputed. A 2xx answer counts as delivered; otherwise we retry for about 24 hours. Empty = no callbacks.',
+      notifyUrlHint: 'We POST here (https only) when an order is credited, a payment attempt fails, an order expires, is refunded or disputed, with Stripe\'s raw data attached. A 2xx answer counts as delivered; otherwise we retry for about 24 hours. Empty = no callbacks.',
       notifySecret: 'Callback signing secret',
       show: 'Show',
       hide: 'Hide',

@@ -84,13 +84,12 @@ func (c *openStripeClients) retrievePaymentIntent(ctx context.Context, acc *Open
 	return sc.V1PaymentIntents.Retrieve(ctx, id, nil)
 }
 
-func (c *openStripeClients) cancelPaymentIntent(ctx context.Context, acc *OpenSiteStripeAccount, id string) error {
+func (c *openStripeClients) cancelPaymentIntent(ctx context.Context, acc *OpenSiteStripeAccount, id string) (*stripe.PaymentIntent, error) {
 	sc, err := c.get(acc)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	_, err = sc.V1PaymentIntents.Cancel(ctx, id, nil)
-	return err
+	return sc.V1PaymentIntents.Cancel(ctx, id, nil)
 }
 
 // openRechargeMetadataOrderNo links a PaymentIntent to its open recharge order.

@@ -67,7 +67,7 @@ func (s *OpenAPIService) ClaimStripeWebhook(ctx context.Context, payload []byte,
 		slog.Error("[OpenAPI] webhook about an order was not signed by its account", "order", order.OrderNo, "account", acc.ID, "event", eventType)
 		return claim, infraerrors.BadRequest("INVALID_SIGNATURE", "webhook signature verification failed")
 	}
-	return claim, s.handleVerifiedStripeEvent(ctx, acc, eventType, raw)
+	return claim, s.handleVerifiedStripeEvent(withOpenStripeData(ctx, payload), acc, eventType, raw)
 }
 
 // openOrderForStripeEvent returns the open-site order an event is about, or

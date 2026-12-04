@@ -212,6 +212,22 @@ func (r *memOpenRechargeRepo) expire(orderNo string) {
 	r.orders[orderNo].ExpiresAt = time.Now().Add(-time.Minute)
 }
 
+// payloads returns the queued callback bodies of an order, decoded.
+func (r *memOpenRechargeRepo) payloads(t *testing.T, orderNo string) []OpenNotifyPayload {
+	t.Helper()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []OpenNotifyPayload
+	for _, n := range r.notifications {
+		if n.OrderNo == orderNo {
+			var p OpenNotifyPayload
+			require.NoError(t, json.Unmarshal([]byte(n.Payload), &p))
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 func (r *memOpenRechargeRepo) events(orderNo string) []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -243,7 +259,7 @@ func (f *fakeOpenStripe) createPaymentIntent(_ context.Context, acc *OpenSiteStr
 		return nil, f.createErr
 	}
 	pi := &stripe.PaymentIntent{
-		ID: "pi_" + o.OrderNo, ClientSecret: "pi_" + o.OrderNo + "_secret", Amount: amountMinor,
+		ID: "pi_" + o.OrderNo, Object: "payment_intent", ClientSecret: "pi_" + o.OrderNo + "_secret", Amount: amountMinor,
 		Currency: stripe.Currency(strings.ToLower(o.Currency)), Status: stripe.PaymentIntentStatusRequiresPaymentMethod,
 		Description: description, Metadata: map[string]string{openRechargeMetadataOrderNo: o.OrderNo},
 	}
@@ -263,14 +279,17 @@ func (f *fakeOpenStripe) retrievePaymentIntent(_ context.Context, _ *OpenSiteStr
 	return &cp, nil
 }
 
-func (f *fakeOpenStripe) cancelPaymentIntent(_ context.Context, _ *OpenSiteStripeAccount, id string) error {
+func (f *fakeOpenStripe) cancelPaymentIntent(_ context.Context, _ *OpenSiteStripeAccount, id string) (*stripe.PaymentIntent, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.cancelled = append(f.cancelled, id)
-	if pi, ok := f.intents[id]; ok {
-		pi.Status = stripe.PaymentIntentStatusCanceled
+	pi, ok := f.intents[id]
+	if !ok {
+		return nil, errors.New("no such payment intent")
 	}
-	return nil
+	pi.Status = stripe.PaymentIntentStatusCanceled
+	cp := *pi
+	return &cp, nil
 }
 
 func (f *fakeOpenStripe) setStatus(id string, status stripe.PaymentIntentStatus) *stripe.PaymentIntent {
@@ -564,7 +583,7 @@ func TestOpenRechargeFailedAttemptsCanBeRetriedOnTheSameLink(t *testing.T) {
 	o := h.order(t, v.OrderNo)
 	require.Equal(t, OpenRechargePending, o.Status, "a failed attempt is not a final result")
 	require.Equal(t, "insufficient_funds: Your card has insufficient funds.", o.LastError)
-	require.Empty(t, h.repo.events(v.OrderNo), "no callback for a failed attempt")
+	require.Equal(t, []string{OpenNotifyPaymentFailed}, h.repo.events(v.OrderNo), "the failed attempt is reported; the order stays payable")
 
 	cashier, err := h.svc.GetCashier(ctx, payLinkToken(t, v.PayURL))
 	require.NoError(t, err)
@@ -707,7 +726,7 @@ func TestOpenRechargeRefundTakesBalanceBack(t *testing.T) {
 func TestOpenRechargeRefundOfSpentBalanceIsRecordedAsUnrecovered(t *testing.T) {
 	h := newOpenHarness(t)
 	ctx := context.Background()
-	v := h.paid(t, "a@example.com", "10") // credit 15
+	v := h.paid(t, "a@example.com", "10")                                       // credit 15
 	_, err := h.users.UpdateUserBalance(ctx, v.UserID, 12, "subtract", "usage") // user spent 12
 	require.NoError(t, err)
 
@@ -1003,4 +1022,94 @@ func TestStripeWebhookLeavesOfficialOrdersToTheOfficialPayment(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, claim.Verified)
 	require.False(t, claim.Handled)
+}
+
+// --- tests: callbacks forward what Stripe gave us ---
+
+func stripeField(t *testing.T, raw json.RawMessage, path ...string) any {
+	t.Helper()
+	var v any
+	require.NoError(t, json.Unmarshal(raw, &v))
+	for _, k := range path {
+		m, ok := v.(map[string]any)
+		require.True(t, ok, "stripe data has %v", path)
+		v = m[k]
+	}
+	return v
+}
+
+func TestOpenCallbacksForwardTheStripeEvent(t *testing.T) {
+	h := newOpenHarness(t)
+	v := h.recharge(t, "a@example.com", "10", "")
+	pi := h.stripe.setStatus("pi_"+v.OrderNo, stripe.PaymentIntentStatusSucceeded)
+	require.NoError(t, h.webhook(t, "payment_intent.succeeded", pi))
+
+	p := h.repo.payloads(t, v.OrderNo)
+	require.Len(t, p, 1)
+	require.Equal(t, OpenNotifyCompleted, p[0].Event)
+	require.Equal(t, "event", stripeField(t, p[0].Stripe, "object"))
+	require.Equal(t, "payment_intent.succeeded", stripeField(t, p[0].Stripe, "type"))
+	require.Equal(t, pi.ID, stripeField(t, p[0].Stripe, "data", "object", "id"))
+
+	require.NoError(t, h.webhook(t, "charge.refunded", charge(v.OrderNo, 1000, 400)))
+	p = h.repo.payloads(t, v.OrderNo)
+	require.Equal(t, OpenNotifyRefunded, p[1].Event)
+	require.Equal(t, "charge.refunded", stripeField(t, p[1].Stripe, "type"))
+	require.Equal(t, float64(400), stripeField(t, p[1].Stripe, "data", "object", "amount_refunded"))
+}
+
+func TestOpenCallbacksReportEveryFailedPayment(t *testing.T) {
+	h := newOpenHarness(t)
+	ctx := context.Background()
+	v := h.recharge(t, "a@example.com", "10", "")
+	pi := h.stripe.setStatus("pi_"+v.OrderNo, stripe.PaymentIntentStatusRequiresPaymentMethod)
+	pi.LastPaymentError = &stripe.Error{Code: "card_declined", DeclineCode: "insufficient_funds", Msg: "Your card has insufficient funds."}
+
+	send := func(eventID string) {
+		raw, err := json.Marshal(pi)
+		require.NoError(t, err)
+		payload := []byte(fmt.Sprintf(`{"id":%q,"object":"event","api_version":%q,"type":"payment_intent.payment_failed","data":{"object":%s}}`, eventID, stripe.APIVersion, raw))
+		signed := webhook.GenerateTestSignedPayload(&webhook.UnsignedPayload{Payload: payload, Secret: "whsec_sr"})
+		claim, err := h.svc.ClaimStripeWebhook(ctx, payload, signed.Header)
+		require.NoError(t, err)
+		require.True(t, claim.Handled)
+	}
+	send("evt_fail_1")
+	send("evt_fail_1") // Stripe retries the same event
+	send("evt_fail_2") // the user tries again and fails again
+
+	p := h.repo.payloads(t, v.OrderNo)
+	require.Len(t, p, 2, "one callback per failed attempt")
+	for i, id := range []string{"evt_fail_1", "evt_fail_2"} {
+		require.Equal(t, OpenNotifyPaymentFailed, p[i].Event)
+		require.Equal(t, id, stripeField(t, p[i].Stripe, "id"))
+		require.Equal(t, "insufficient_funds", stripeField(t, p[i].Stripe, "data", "object", "last_payment_error", "decline_code"))
+		require.Equal(t, OpenRechargePending, p[i].Data.Status, "the user can still pay on the same link")
+		require.Contains(t, p[i].Data.LastPaymentError, "insufficient_funds")
+	}
+}
+
+func TestOpenCallbacksWithoutAWebhookCarryThePaymentIntent(t *testing.T) {
+	h := newOpenHarness(t)
+	ctx := context.Background()
+
+	// Credited by a query (no webhook): the PaymentIntent fetched from Stripe.
+	v := h.recharge(t, "a@example.com", "10", "")
+	h.stripe.setStatus("pi_"+v.OrderNo, stripe.PaymentIntentStatusSucceeded)
+	_, err := h.svc.GetRecharge(ctx, h.key, v.OrderNo)
+	require.NoError(t, err)
+	p := h.repo.payloads(t, v.OrderNo)
+	require.Len(t, p, 1)
+	require.Equal(t, OpenNotifyCompleted, p[0].Event)
+	require.Equal(t, "payment_intent", stripeField(t, p[0].Stripe, "object"))
+	require.Equal(t, "succeeded", stripeField(t, p[0].Stripe, "status"))
+
+	// Expired by the background job: the cancelled PaymentIntent.
+	w := h.recharge(t, "b@example.com", "10", "")
+	h.repo.expire(w.OrderNo)
+	h.svc.reconcileDue(ctx)
+	p = h.repo.payloads(t, w.OrderNo)
+	require.Len(t, p, 1)
+	require.Equal(t, OpenNotifyExpired, p[0].Event)
+	require.Equal(t, "canceled", stripeField(t, p[0].Stripe, "status"))
 }

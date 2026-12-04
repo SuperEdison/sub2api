@@ -71,7 +71,7 @@ type openRedeemer interface {
 type openStripeGateway interface {
 	createPaymentIntent(ctx context.Context, acc *OpenSiteStripeAccount, o *OpenRechargeOrder, amountMinor int64, description string) (*stripe.PaymentIntent, error)
 	retrievePaymentIntent(ctx context.Context, acc *OpenSiteStripeAccount, id string) (*stripe.PaymentIntent, error)
-	cancelPaymentIntent(ctx context.Context, acc *OpenSiteStripeAccount, id string) error
+	cancelPaymentIntent(ctx context.Context, acc *OpenSiteStripeAccount, id string) (*stripe.PaymentIntent, error)
 }
 
 // openRechargeOrderTTL is how long a recharge can be paid (Stripe Checkout's
@@ -452,6 +452,13 @@ func (s *OpenAPIService) orderForEvent(ctx context.Context, acc *OpenSiteStripeA
 // (cancelling the PaymentIntent) once its time is up.
 func (s *OpenAPIService) reconcile(ctx context.Context, order *OpenRechargeOrder) (*OpenRechargeOrder, error) {
 	if order.Status == OpenRechargePaid {
+		if order.PaymentIntentID != "" && len(openStripeDataFrom(ctx)) == 0 {
+			if acc, err := s.settingService.openSiteAccountByID(ctx, order.AccountID); err == nil {
+				if pi, err := s.stripe.retrievePaymentIntent(ctx, acc, order.PaymentIntentID); err == nil {
+					ctx = withOpenStripePaymentIntent(ctx, pi)
+				}
+			}
+		}
 		if err := s.credit(ctx, order); err != nil {
 			slog.Error("[OpenAPI] credit retry failed", "order", order.OrderNo, "error", err)
 		}
@@ -469,6 +476,7 @@ func (s *OpenAPIService) reconcile(ctx context.Context, order *OpenRechargeOrder
 		slog.Warn("[OpenAPI] reconcile: retrieve payment intent failed", "order", order.OrderNo, "error", err)
 		return order, nil
 	}
+	ctx = withOpenStripePaymentIntent(ctx, pi)
 	if pi.Status == stripe.PaymentIntentStatusSucceeded {
 		if err := s.fulfillIfPaid(ctx, order, pi); err != nil {
 			slog.Error("[OpenAPI] reconcile: fulfill failed", "order", order.OrderNo, "error", err)
@@ -481,8 +489,10 @@ func (s *OpenAPIService) reconcile(ctx context.Context, order *OpenRechargeOrder
 			return nil, err
 		}
 		if changed {
-			if err := s.stripe.cancelPaymentIntent(ctx, acc, order.PaymentIntentID); err != nil {
+			if canceled, err := s.stripe.cancelPaymentIntent(ctx, acc, order.PaymentIntentID); err != nil {
 				slog.Warn("[OpenAPI] cancel expired payment intent failed", "order", order.OrderNo, "error", err)
+			} else {
+				ctx = withOpenStripePaymentIntent(ctx, canceled)
 			}
 			if expired, err := s.store.GetByOrderNo(ctx, order.OrderNo); err == nil {
 				s.enqueueNotify(ctx, expired, OpenNotifyExpired, "expired")
