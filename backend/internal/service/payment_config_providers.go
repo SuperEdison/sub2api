@@ -25,9 +25,6 @@ import (
 // Only validates enabled instances — a disabled instance may be a half-filled
 // draft the admin will complete later.
 func (s *PaymentConfigService) validateProviderConfig(providerKey string, config map[string]string) error {
-	if err := payment.ValidateBindDomains(config[payment.ConfigKeyBindDomains]); err != nil {
-		return infraerrors.BadRequest("INVALID_BIND_DOMAINS", err.Error())
-	}
 	_, err := provider.CreateProvider(providerKey, "_validate_", config)
 	return err
 }

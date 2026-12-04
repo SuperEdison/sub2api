@@ -27,12 +27,6 @@ func (s *PaymentConfigService) GetAvailableMethodLimits(ctx context.Context) (*M
 		Methods: make(map[string]MethodLimits, len(typeInstances)),
 	}
 	for pt, insts := range typeInstances {
-		// Domain binding is applied per method so a bound instance of one
-		// method never hides the unbound instances of another.
-		insts = s.filterInstancesByRequestHost(ctx, insts)
-		if len(insts) == 0 {
-			continue
-		}
 		currency, ok := s.pcAggregateMethodCurrency(insts)
 		if !ok {
 			continue
@@ -96,7 +90,6 @@ func (s *PaymentConfigService) GetMethodLimits(ctx context.Context, types []stri
 				matching = append(matching, inst)
 			}
 		}
-		matching = s.filterInstancesByRequestHost(ctx, matching)
 		currency, ok := s.pcAggregateMethodCurrency(matching)
 		if !ok {
 			continue
@@ -123,7 +116,7 @@ func (s *PaymentConfigService) ValidateMethodCurrencyConsistency(ctx context.Con
 
 	typeInstances := pcGroupByPaymentType(instances)
 	typeInstances = s.pcApplyEnabledVisibleMethodInstances(ctx, typeInstances, instances)
-	matching := s.filterInstancesByRequestHost(ctx, typeInstances[method])
+	matching := typeInstances[method]
 	if len(matching) == 0 {
 		return payment.DefaultPaymentCurrency, nil
 	}

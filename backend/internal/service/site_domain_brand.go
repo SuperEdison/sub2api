@@ -38,6 +38,48 @@ type SiteDomainBrand struct {
 	FrontendURL       string `json:"frontend_url,omitempty"`
 	ProductNamePrefix string `json:"product_name_prefix,omitempty"`
 	ProductNameSuffix string `json:"product_name_suffix,omitempty"`
+	// CashierMethods lists the payment options shown on this site's cashier
+	// page (apple_pay, google_pay, card), comma separated. Empty = all.
+	CashierMethods string `json:"cashier_methods,omitempty"`
+}
+
+// Cashier payment options, in display order.
+const (
+	CashierMethodApplePay  = "apple_pay"
+	CashierMethodGooglePay = "google_pay"
+	CashierMethodCard      = "card"
+)
+
+var allCashierMethods = []string{CashierMethodApplePay, CashierMethodGooglePay, CashierMethodCard}
+
+// normalizeCashierMethods validates a comma-separated method list and returns
+// it deduplicated in display order. Empty input stays empty (= all methods).
+func normalizeCashierMethods(raw string) (string, error) {
+	chosen := map[string]bool{}
+	for _, part := range strings.Split(raw, ",") {
+		m := strings.ToLower(strings.TrimSpace(part))
+		if m == "" {
+			continue
+		}
+		known := false
+		for _, a := range allCashierMethods {
+			if m == a {
+				known = true
+				break
+			}
+		}
+		if !known {
+			return "", fmt.Errorf("unknown cashier method %q", m)
+		}
+		chosen[m] = true
+	}
+	out := make([]string, 0, len(chosen))
+	for _, a := range allCashierMethods {
+		if chosen[a] {
+			out = append(out, a)
+		}
+	}
+	return strings.Join(out, ","), nil
 }
 
 // ParseSiteDomainBrands decodes the stored setting; malformed values yield nil
@@ -193,6 +235,11 @@ func normalizeSiteDomainBrands(brands []SiteDomainBrand) ([]SiteDomainBrand, err
 		b.SiteLogo, b.DocURL, b.HomeContent = trim(b.SiteLogo), trim(b.DocURL), trim(b.HomeContent)
 		b.FrontendURL = strings.TrimRight(trim(b.FrontendURL), "/")
 		b.ProductNamePrefix, b.ProductNameSuffix = trim(b.ProductNamePrefix), trim(b.ProductNameSuffix)
+		methods, err := normalizeCashierMethods(b.CashierMethods)
+		if err != nil {
+			return nil, fmt.Errorf("brand #%d: %w", n, err)
+		}
+		b.CashierMethods = methods
 		for name, v := range map[string]string{
 			"site_name": b.SiteName, "site_subtitle": b.SiteSubtitle, "contact_info": b.ContactInfo,
 			"doc_url": b.DocURL, "frontend_url": b.FrontendURL,

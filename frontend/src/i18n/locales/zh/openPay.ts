@@ -1,0 +1,23 @@
+// 开放站点充值：免登录收银台（独立于原有充值页）
+export default {
+  paymentAmount: '支付金额',
+  orderId: '订单号：{id}',
+  payAmount: '支付 {amount}',
+  secureNote: '支付信息由 Stripe 安全处理，卡号不会经过我们的服务器。',
+  selectMethod: '选择支付方式',
+  card: '银行卡',
+  cardDesc: '支持 Visa / Mastercard / JCB / 美国运通',
+  applePayDesc: '使用 Apple Wallet 中的卡快速支付',
+  googlePayDesc: '使用 Google Pay 中保存的卡快速支付',
+  walletUnavailable: '当前设备或浏览器不支持 {wallet}。',
+  applePayHint: '请在装有 Apple Wallet 卡片的 iPhone、iPad 或 Mac 上用 Safari 打开本页，或改用银行卡支付。',
+  googlePayHint: '请在已保存 Google Pay 卡片的 Chrome 中打开本页，或改用银行卡支付。',
+  payFailed: '支付失败，请重试',
+  loadFailed: '支付组件加载失败，请刷新重试',
+  invalid: '支付链接无效或已过期',
+  confirming: '支付成功，正在确认到账…',
+  success: '充值成功',
+  successHint: '余额已到账，可以关闭本页面。',
+  closed: '订单已关闭',
+  closedHint: '订单已过期或已取消，请重新发起充值。',
+}

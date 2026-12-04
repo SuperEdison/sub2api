@@ -178,18 +178,6 @@ func TestExtractOutTradeNo(t *testing.T) {
 			rawBody:     `{"name":"payment_intent.succeeded","data":{"object":{"merchant_order_id":"sub2_awx_123"}}}`,
 			want:        "sub2_awx_123",
 		},
-		{
-			name:        "stripe payment intent metadata",
-			providerKey: payment.TypeStripe,
-			rawBody:     `{"type":"payment_intent.succeeded","data":{"object":{"object":"payment_intent","metadata":{"orderId":"sub2_stripe_1"}}}}`,
-			want:        "sub2_stripe_1",
-		},
-		{
-			name:        "stripe event without order id",
-			providerKey: payment.TypeStripe,
-			rawBody:     `{"type":"charge.refunded","data":{"object":{"object":"charge"}}}`,
-			want:        "",
-		},
 	}
 
 	for _, tt := range tests {

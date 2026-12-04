@@ -172,24 +172,9 @@ func extractOutTradeNo(rawBody, providerKey string) string {
 		if err := json.Unmarshal([]byte(rawBody), &payload); err == nil {
 			return strings.TrimSpace(payload.Data.Object.MerchantOrderID)
 		}
-	case payment.TypeStripe:
-		// PaymentIntents carry our out_trade_no in metadata.orderId, so the
-		// event can be verified with the order's own Stripe account secret.
-		var payload struct {
-			Data struct {
-				Object struct {
-					Metadata struct {
-						OrderID string `json:"orderId"`
-					} `json:"metadata"`
-				} `json:"object"`
-			} `json:"data"`
-		}
-		if err := json.Unmarshal([]byte(rawBody), &payload); err == nil {
-			return strings.TrimSpace(payload.Data.Object.Metadata.OrderID)
-		}
 	}
-	// Events without an order id (and WxPay direct) fall back to trying the
-	// enabled instances of the provider; see GetWebhookProviders.
+	// For other providers (Stripe, Alipay direct, WxPay direct), the registry
+	// typically has only one instance, so no instance lookup is needed.
 	return ""
 }
 

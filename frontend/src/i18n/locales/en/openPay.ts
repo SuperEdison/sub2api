@@ -1,0 +1,23 @@
+// Open-site recharge: the no-login cashier (separate from the regular top-up page)
+export default {
+  paymentAmount: 'Payment Amount',
+  orderId: 'Order ID: {id}',
+  payAmount: 'Pay {amount}',
+  secureNote: 'Payment details are securely processed by Stripe. Card data never touches our servers.',
+  selectMethod: 'Select payment method',
+  card: 'Card',
+  cardDesc: 'Visa / Mastercard / JCB / American Express',
+  applePayDesc: 'Pay fast with a card in Apple Wallet',
+  googlePayDesc: 'Pay fast with a card saved to Google Pay',
+  walletUnavailable: '{wallet} is not available on this device or browser.',
+  applePayHint: 'Open this page in Safari on an iPhone, iPad or Mac with a card in Apple Wallet, or pay by card.',
+  googlePayHint: 'Open this page in Chrome with a card saved to Google Pay, or pay by card.',
+  payFailed: 'Payment failed, please try again',
+  loadFailed: 'Failed to load the payment form, please refresh',
+  invalid: 'This payment link is invalid or has expired',
+  confirming: 'Payment received, confirming…',
+  success: 'Top-up successful',
+  successHint: 'Your balance has been credited. You can close this page.',
+  closed: 'Order closed',
+  closedHint: 'This order has expired or been cancelled. Please start a new top-up.',
+}

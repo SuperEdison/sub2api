@@ -213,6 +213,7 @@ export default {
     securityAudit: '安全审计',
     contentModeration: '内容审计',
     promptAudit: '提示词审计',
+    sites: '站点管理',
     auditLogs: '操作日志',
   },
 

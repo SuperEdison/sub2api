@@ -458,14 +458,6 @@ export default {
     airwallexPay: 'Airwallex Payment',
     stripePay: 'Pay Now',
     stripeSuccessProcessing: 'Payment successful, processing your order...',
-    cashier: {
-      paymentAmount: 'Payment Amount',
-      orderId: 'Order ID: {id}',
-      payAmount: 'Pay {amount}',
-      walletDivider: 'Or pay with card',
-      secureNote: 'Payment details are securely processed by Stripe. Card data never touches our servers.',
-      back: 'Back to recharge',
-    },
     stripePopup: {
       redirecting: 'Redirecting to payment page...',
       loadingQr: 'Loading WeChat Pay QR code...',

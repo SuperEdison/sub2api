@@ -150,22 +150,22 @@ func TestUpdateSiteDomainBrandsValidatesAndNotifies(t *testing.T) {
 	require.Equal(t, 1, notified)
 }
 
-func TestBrandPaymentConfigUsesBrandAffix(t *testing.T) {
+func TestCashierMethodsFollowSiteBrand(t *testing.T) {
+	svc, _ := newBrandTestService(t)
 	ctx := context.Background()
-	repo := &brandSettingRepoStub{values: map[string]string{
-		SettingKeySiteDomainBrands: brandsJSON(t, []SiteDomainBrand{
-			{Domains: "a.com", SiteName: "Alpha AI"},
-			{Domains: "b.com", SiteName: "Beta", ProductNamePrefix: "Beta Credits", ProductNameSuffix: "Top-up"},
-		}),
-	}}
-	svc := &PaymentConfigService{settingRepo: repo}
-	global := &PaymentConfig{ProductNamePrefix: "Main", ProductNameSuffix: ""}
 
-	onA := svc.brandPaymentConfig(sitehost.WithHost(ctx, "a.com"), global)
-	require.Equal(t, "Alpha AI", onA.ProductNamePrefix, "brand site name is the default prefix")
-	onB := svc.brandPaymentConfig(sitehost.WithHost(ctx, "b.com"), global)
-	require.Equal(t, "Beta Credits", onB.ProductNamePrefix)
-	require.Equal(t, "Top-up", onB.ProductNameSuffix)
-	require.Same(t, global, svc.brandPaymentConfig(sitehost.WithHost(ctx, "main.example"), global))
-	require.Equal(t, "Main", global.ProductNamePrefix, "global config must not be mutated")
+	_, err := svc.UpdateSiteDomainBrands(ctx, []SiteDomainBrand{
+		{Domains: "a.com", CashierMethods: " Card , apple_pay,card "},
+		{Domains: "b.com"},
+	})
+	require.NoError(t, err)
+	brands := svc.GetSiteDomainBrands(ctx)
+	require.Equal(t, "apple_pay,card", brands[0].CashierMethods, "normalized, deduplicated, display order")
+
+	require.Equal(t, []string{"apple_pay", "card"}, svc.cashierMethodsForHost(ctx, "a.com"))
+	require.Equal(t, []string{"apple_pay", "google_pay", "card"}, svc.cashierMethodsForHost(ctx, "b.com"), "empty = all")
+	require.Equal(t, []string{"apple_pay", "google_pay", "card"}, svc.cashierMethodsForHost(ctx, "other.com"))
+
+	_, err = svc.UpdateSiteDomainBrands(ctx, []SiteDomainBrand{{Domains: "a.com", CashierMethods: "paypal"}})
+	require.Error(t, err)
 }

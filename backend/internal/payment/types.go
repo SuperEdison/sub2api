@@ -148,18 +148,17 @@ type WechatJSAPIPayload struct {
 
 // CreatePaymentResponse is returned after successfully initiating a payment.
 type CreatePaymentResponse struct {
-	TradeNo        string                  // Third-party transaction ID
-	PayURL         string                  // H5 payment URL (alipay/wxpay)
-	QRCode         string                  // QR code content for scanning
-	ClientSecret   string                  // Stripe PaymentIntent 客户端密钥
-	PublishableKey string                  // 创建该支付的 Stripe 账户公钥（多账户时前端必须用它加载 Stripe.js）
-	IntentID       string                  // 前端 SDK 需要的服务商支付意图 ID
-	Currency       string                  // 服务商支付币种
-	CountryCode    string                  // 服务商收银台国家/地区代码
-	PaymentEnv     string                  // 服务商前端环境标识
-	ResultType     CreatePaymentResultType // Typed result contract for frontend flows
-	OAuth          *WechatOAuthInfo        // WeChat OAuth bootstrap payload when required
-	JSAPI          *WechatJSAPIPayload     // WeChat JSAPI invocation payload when ready
+	TradeNo      string                  // Third-party transaction ID
+	PayURL       string                  // H5 payment URL (alipay/wxpay)
+	QRCode       string                  // QR code content for scanning
+	ClientSecret string                  // Stripe PaymentIntent 客户端密钥
+	IntentID     string                  // 前端 SDK 需要的服务商支付意图 ID
+	Currency     string                  // 服务商支付币种
+	CountryCode  string                  // 服务商收银台国家/地区代码
+	PaymentEnv   string                  // 服务商前端环境标识
+	ResultType   CreatePaymentResultType // Typed result contract for frontend flows
+	OAuth        *WechatOAuthInfo        // WeChat OAuth bootstrap payload when required
+	JSAPI        *WechatJSAPIPayload     // WeChat JSAPI invocation payload when ready
 }
 
 // QueryOrderResponse describes the payment status from the upstream provider.

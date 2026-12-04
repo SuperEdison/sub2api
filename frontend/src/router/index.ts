@@ -386,6 +386,19 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    // 开放 API 充值的支付链接（免登录收银台）
+    path: '/pay/:token',
+    name: 'OpenPay',
+    component: () => import('@/views/user/OpenPayView.vue'),
+    meta: {
+      requiresAuth: false,
+      requiresAdmin: false,
+      title: 'Payment',
+      titleKey: 'openPay.paymentAmount',
+      requiresPayment: false
+    }
+  },
+  {
     path: '/payment/airwallex',
     name: 'AirwallexPayment',
     component: () => import('@/views/user/AirwallexPaymentView.vue'),
@@ -606,6 +619,19 @@ const routes: RouteRecordRaw[] = [
       title: 'Promo Code Management',
       titleKey: 'admin.promo.title',
       descriptionKey: 'admin.promo.description'
+    }
+  },
+  {
+    // 站点管理：多域名品牌 + 收银台 + Stripe 收款账户 + 开放 API 密钥
+    path: '/admin/sites',
+    name: 'AdminSites',
+    component: () => import('@/views/admin/SitesView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Sites',
+      titleKey: 'admin.sites.title',
+      descriptionKey: 'admin.sites.description'
     }
   },
   {

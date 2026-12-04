@@ -590,6 +590,17 @@ func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpA
 		// 多域名品牌（按访问域名覆盖站名 / Logo / 链接 / 支付商品名）
 		adminSettings.GET("/domain-brands", h.Admin.Setting.GetSiteDomainBrands)
 		adminSettings.PUT("/domain-brands", h.Admin.Setting.UpdateSiteDomainBrands)
+		// 开放 API 密钥（按域名绑定：建用户 + 充值）
+		adminSettings.GET("/open-api-keys", h.Admin.Setting.ListOpenAPIKeys)
+		adminSettings.POST("/open-api-keys", gin.HandlerFunc(stepUpAuth), h.Admin.Setting.CreateOpenAPIKey)
+		adminSettings.PUT("/open-api-keys/:id", h.Admin.Setting.UpdateOpenAPIKey)
+		adminSettings.POST("/open-api-keys/:id/reset", gin.HandlerFunc(stepUpAuth), h.Admin.Setting.ResetOpenAPIKey)
+		adminSettings.DELETE("/open-api-keys/:id", gin.HandlerFunc(stepUpAuth), h.Admin.Setting.DeleteOpenAPIKey)
+		// 开放站点的 Stripe 收款账户（独立于原支付模块）
+		adminSettings.GET("/open-site-accounts", h.Admin.Setting.ListOpenSiteAccounts)
+		adminSettings.POST("/open-site-accounts", gin.HandlerFunc(stepUpAuth), h.Admin.Setting.CreateOpenSiteAccount)
+		adminSettings.PUT("/open-site-accounts/:id", gin.HandlerFunc(stepUpAuth), h.Admin.Setting.UpdateOpenSiteAccount)
+		adminSettings.DELETE("/open-site-accounts/:id", gin.HandlerFunc(stepUpAuth), h.Admin.Setting.DeleteOpenSiteAccount)
 		// 529过载冷却配置
 		adminSettings.GET("/overload-cooldown", h.Admin.Setting.GetOverloadCooldownSettings)
 		adminSettings.PUT("/overload-cooldown", h.Admin.Setting.UpdateOverloadCooldownSettings)

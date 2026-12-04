@@ -311,8 +311,7 @@ func pcEnvBoolOverride(key string, fallback bool) bool {
 	return value
 }
 
-// getStripePublishableKey finds the publishable key from the first enabled
-// Stripe provider instance serving the request host (see bindDomains).
+// getStripePublishableKey finds the publishable key from the first enabled Stripe provider instance.
 func (s *PaymentConfigService) getStripePublishableKey(ctx context.Context) string {
 	if s.entClient == nil {
 		return ""
@@ -321,12 +320,8 @@ func (s *PaymentConfigService) getStripePublishableKey(ctx context.Context) stri
 		Where(
 			paymentproviderinstance.EnabledEQ(true),
 			paymentproviderinstance.ProviderKeyEQ(payment.TypeStripe),
-		).Order(paymentproviderinstance.BySortOrder()).All(ctx)
-	if err != nil {
-		return ""
-	}
-	instances = s.filterInstancesByRequestHost(ctx, instances)
-	if len(instances) == 0 {
+		).Limit(1).All(ctx)
+	if err != nil || len(instances) == 0 {
 		return ""
 	}
 	cfg, err := s.decryptConfig(instances[0].Config)

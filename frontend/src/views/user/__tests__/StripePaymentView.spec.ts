@@ -22,10 +22,6 @@ const stripePaymentElement = vi.hoisted(() => ({
   mount: vi.fn(),
   on: vi.fn(),
 }))
-const stripeExpressElement = vi.hoisted(() => ({
-  mount: vi.fn(),
-  on: vi.fn(),
-}))
 const stripeInstance = vi.hoisted(() => ({
   elements: vi.fn(),
   confirmPayment: vi.fn(),
@@ -55,11 +51,6 @@ vi.mock('vue-i18n', async () => {
 
 vi.mock('@/stores/payment', () => ({
   usePaymentStore: () => paymentStore,
-}))
-
-const appStore = vi.hoisted(() => ({ siteName: 'Alpha AI', siteLogo: '' }))
-vi.mock('@/stores/app', () => ({
-  useAppStore: () => appStore,
 }))
 
 vi.mock('@/api/payment', () => ({
@@ -148,10 +139,7 @@ describe('StripePaymentView', () => {
     paymentStore.fetchConfig.mockReset().mockResolvedValue(undefined)
     paymentStore.pollOrderStatus.mockReset()
     loadStripe.mockReset().mockResolvedValue(stripeInstance)
-    stripeElements.create.mockReset().mockImplementation((type: string) =>
-      type === 'expressCheckout' ? stripeExpressElement : stripePaymentElement)
-    stripeExpressElement.mount.mockReset()
-    stripeExpressElement.on.mockReset()
+    stripeElements.create.mockReset().mockReturnValue(stripePaymentElement)
     stripePaymentElement.mount.mockReset()
     stripePaymentElement.on.mockReset().mockImplementation((event: string, callback: () => void) => {
       if (event === 'ready') callback()
@@ -172,70 +160,6 @@ describe('StripePaymentView', () => {
 
     expect(getOrder).toHaveBeenCalledWith(42)
     expect(stripeInstance.confirmAlipayPayment).toHaveBeenCalledWith('pi_secret_42', expect.any(Object))
-  })
-
-  it('loads Stripe.js with the publishable key of the account that created the order', async () => {
-    writeSnapshot({ publishableKey: 'pk_test_order_account' })
-    routeState.query.method = 'alipay'
-    mountView()
-    await flushPromises()
-    await flushPromises()
-
-    expect(loadStripe).toHaveBeenCalledWith('pk_test_order_account')
-    expect(paymentStore.fetchConfig).not.toHaveBeenCalled()
-  })
-
-  it('falls back to the site publishable key for snapshots without one', async () => {
-    routeState.query.method = 'alipay'
-    mountView()
-    await flushPromises()
-    await flushPromises()
-
-    expect(paymentStore.fetchConfig).toHaveBeenCalled()
-    expect(loadStripe).toHaveBeenCalledWith('pk_test')
-  })
-
-  it('renders the cashier layout with the site brand, amount and order id', async () => {
-    const wrapper = mountView()
-    await flushPromises()
-    await flushPromises()
-
-    expect(wrapper.find('[data-testid="stripe-cashier"]').exists()).toBe(true)
-    expect(wrapper.get('[data-testid="stripe-cashier-brand"]').text()).toContain('Alpha AI')
-    expect(wrapper.get('[data-testid="stripe-cashier-amount"]').text()).toBe(formatPaymentAmount(103, 'CNY', 'zh-CN'))
-    expect(wrapper.text()).toContain('payment.cashier.orderId')
-    expect(wrapper.find('[data-testid="stripe-cashier-pay"]').exists()).toBe(true)
-  })
-
-  it('mounts one wallet button and keeps wallets out of the card form', async () => {
-    mountView()
-    await flushPromises()
-    await flushPromises()
-
-    expect(stripeElements.create).toHaveBeenCalledWith('expressCheckout', expect.objectContaining({
-      paymentMethods: expect.objectContaining({ applePay: 'auto', googlePay: 'auto', link: 'never' }),
-    }))
-    expect(stripeElements.create).toHaveBeenCalledWith('payment', expect.objectContaining({
-      wallets: { applePay: 'never', googlePay: 'never' },
-    }))
-    expect(stripeExpressElement.mount).toHaveBeenCalledWith('#stripe-express-checkout')
-  })
-
-  it('confirms the payment when the wallet button completes', async () => {
-    stripeInstance.confirmPayment.mockResolvedValue({})
-    mountView()
-    await flushPromises()
-    await flushPromises()
-
-    const confirmHandler = stripeExpressElement.on.mock.calls.find(([event]) => event === 'confirm')?.[1] as () => void
-    expect(confirmHandler).toBeTypeOf('function')
-    confirmHandler()
-    await flushPromises()
-
-    expect(stripeInstance.confirmPayment).toHaveBeenCalledWith(expect.objectContaining({
-      elements: stripeElements,
-      redirect: 'if_required',
-    }))
   })
 
   it('ignores a client secret supplied in the URL query', async () => {

@@ -1,39 +1,29 @@
 <template>
-  <!-- 收银台：与 checkout 收银台同款布局（居中卡片 + 金额头部 + 钱包按钮 + 卡表单 + 安全提示），按访问域名展示品牌 -->
-  <div class="min-h-screen bg-[#f0f2f5] font-sans dark:bg-dark-950 sm:flex sm:items-center sm:justify-center sm:py-8" data-testid="stripe-cashier">
-    <div class="mx-auto flex min-h-screen w-full max-w-[500px] flex-col overflow-hidden bg-white shadow-[0_4px_12px_rgba(0,0,0,0.08)] dark:bg-dark-900 sm:min-h-0 sm:rounded-xl">
-      <div class="flex items-center gap-2 px-5 pt-5" data-testid="stripe-cashier-brand">
-        <img v-if="siteLogo" :src="siteLogo" alt="" class="h-7 w-7 rounded object-contain" />
-        <span class="truncate text-sm font-semibold text-gray-900 dark:text-white">{{ siteName }}</span>
+  <component :is="isPopup ? 'div' : AppLayout" :class="isPopup ? 'min-h-screen bg-gray-50 dark:bg-dark-900' : ''">
+    <div class="mx-auto max-w-lg space-y-6 py-8" :class="isPopup ? 'px-4' : ''">
+      <div v-if="loading" class="flex items-center justify-center py-20">
+        <div class="h-8 w-8 animate-spin rounded-full border-4 border-primary-500 border-t-transparent"></div>
       </div>
-
-      <div v-if="loading" class="flex flex-1 items-center justify-center py-20">
-        <div class="h-8 w-8 animate-spin rounded-full border-4 border-gray-900 border-t-transparent dark:border-white dark:border-t-transparent"></div>
-      </div>
-
-      <div v-else-if="initError" class="flex flex-1 flex-col items-center px-5 py-12 text-center">
-        <div class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-red-100 dark:bg-red-900/30">
+      <div v-else-if="initError" class="card p-8 text-center">
+        <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-red-100 dark:bg-red-900/30">
           <Icon name="exclamationCircle" size="xl" class="text-red-500" />
         </div>
         <h3 class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('payment.stripeLoadFailed') }}</h3>
         <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">{{ initError }}</p>
-        <button class="mt-6 rounded-[10px] border border-gray-200 px-6 py-2 text-sm text-gray-700 dark:border-dark-600 dark:text-gray-200" @click="router.push('/purchase')">
-          {{ t('payment.result.backToRecharge') }}
-        </button>
+        <button class="btn btn-primary mt-6" @click="router.push('/purchase')">{{ t('payment.result.backToRecharge') }}</button>
       </div>
-
       <template v-else>
         <!-- 金额头部 -->
-        <div v-if="order" class="border-b border-gray-100 bg-gradient-to-br from-white to-[#f8faff] px-5 py-10 text-center dark:border-dark-700 dark:from-dark-900 dark:to-dark-800">
-          <p class="text-sm text-gray-500 dark:text-gray-400">{{ t('payment.cashier.paymentAmount') }}</p>
-          <p class="mt-2 text-4xl font-extrabold text-[#1a1a1a] dark:text-white" data-testid="stripe-cashier-amount">{{ formatGatewayAmount(order.pay_amount) }}</p>
-          <p v-if="order.out_trade_no" class="mt-2 text-xs text-gray-400 dark:text-gray-500">{{ t('payment.cashier.orderId', { id: order.out_trade_no }) }}</p>
+        <div v-if="order" class="card overflow-hidden">
+          <div class="bg-gradient-to-br from-[#635bff] to-[#4f46e5] px-6 py-6 text-center">
+            <p class="text-sm font-medium text-indigo-200">{{ t('payment.actualPay') }}</p>
+            <p class="mt-1 text-3xl font-bold text-white">{{ formatGatewayAmount(order.pay_amount) }}</p>
+          </div>
         </div>
 
-        <div class="flex flex-1 flex-col gap-4 p-5">
         <!-- 微信二维码展示 -->
         <template v-if="wechatQrUrl">
-          <div class="rounded-xl border border-gray-100 p-6 dark:border-dark-700">
+          <div class="card p-6">
             <div class="flex flex-col items-center space-y-4">
               <p class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('payment.qr.scanWxpay') }}</p>
               <div class="relative rounded-lg border-2 border-[#2BB741] bg-green-50 p-4 dark:border-[#2BB741]/70 dark:bg-green-950/20">
@@ -47,72 +37,60 @@
               <p class="text-center text-sm text-gray-500 dark:text-gray-400">{{ t('payment.qr.scanWxpayHint') }}</p>
             </div>
           </div>
-          <div class="rounded-xl bg-gray-50 p-4 text-center dark:bg-dark-800">
+          <div class="card p-4 text-center">
             <p class="text-sm text-gray-500 dark:text-gray-400">{{ t('payment.qr.waitingPayment') }}</p>
           </div>
         </template>
 
-          <!-- 支付宝跳转状态 -->
-          <template v-else-if="redirecting">
-            <div class="flex flex-col items-center space-y-4 py-8">
+        <!-- 支付宝跳转状态 -->
+        <template v-else-if="redirecting">
+          <div class="card p-6">
+            <div class="flex flex-col items-center space-y-4 py-4">
               <div class="h-10 w-10 animate-spin rounded-full border-4 border-[#00AEEF] border-t-transparent"></div>
               <p class="text-sm text-gray-500 dark:text-gray-400">{{ t('payment.qr.payInNewWindowHint') }}</p>
             </div>
-          </template>
+          </div>
+        </template>
 
-          <!-- 成功状态 -->
-          <template v-else-if="stripeSuccess">
-            <div class="flex flex-col items-center gap-3 py-8 text-center">
+        <!-- 成功状态 -->
+        <template v-else-if="stripeSuccess">
+          <div class="card p-6 text-center">
+            <div class="flex flex-col items-center gap-3 py-4">
               <div class="flex h-16 w-16 items-center justify-center rounded-full bg-green-100 dark:bg-green-900/30">
                 <Icon name="check" size="lg" class="text-green-500" />
               </div>
               <p class="text-lg font-bold text-gray-900 dark:text-white">{{ t('payment.result.success') }}</p>
               <p class="text-sm text-gray-500 dark:text-gray-400">{{ t('payment.stripeSuccessProcessing') }}</p>
             </div>
-          </template>
+          </div>
+        </template>
 
-          <!-- 卡表单：Apple Pay / Google Pay 一键按钮在上，卡表单在下 -->
-          <template v-else-if="showPaymentElement">
-            <div v-show="walletAvailable" id="stripe-express-checkout" class="min-h-[48px]" data-testid="stripe-express-checkout"></div>
-            <div v-if="walletAvailable" class="flex items-center gap-3 text-xs text-gray-400 dark:text-gray-500">
-              <span class="h-px flex-1 bg-gray-200 dark:bg-dark-700"></span>
-              {{ t('payment.cashier.walletDivider') }}
-              <span class="h-px flex-1 bg-gray-200 dark:bg-dark-700"></span>
-            </div>
+        <!-- 无指定方式或未知方式时展示完整 Payment Element -->
+        <template v-else-if="showPaymentElement">
+          <div class="card p-6">
             <div id="stripe-payment-element" class="min-h-[200px]"></div>
-            <p v-if="stripeError" class="text-[13px] text-red-500">{{ stripeError }}</p>
-            <button
-              class="h-12 w-full rounded-[10px] bg-[#1a1a1a] text-base font-semibold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-[#1a1a1a]"
-              :disabled="stripeSubmitting || !stripeReady"
-              data-testid="stripe-cashier-pay"
-              @click="handleGenericPay"
-            >
+            <p v-if="stripeError" class="mt-4 text-sm text-red-600 dark:text-red-400">{{ stripeError }}</p>
+            <button class="btn btn-stripe mt-6 w-full py-3 text-base" :disabled="stripeSubmitting || !stripeReady" @click="handleGenericPay">
               <span v-if="stripeSubmitting" class="flex items-center justify-center gap-2">
-                <span class="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"></span>
+                <span class="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
                 {{ t('common.processing') }}
               </span>
-              <span v-else-if="order">{{ t('payment.cashier.payAmount', { amount: formatGatewayAmount(order.pay_amount) }) }}</span>
               <span v-else>{{ t('payment.stripePay') }}</span>
             </button>
-          </template>
-
-          <!-- 错误状态 -->
-          <p v-if="stripeError && !showPaymentElement" class="text-[13px] text-red-500">{{ stripeError }}</p>
-
-          <div class="flex items-center gap-2 rounded-[10px] bg-[#f5f7fb] px-3 py-2.5 text-xs leading-snug text-[#5a6472] dark:bg-dark-800 dark:text-gray-400">
-            <svg class="h-4 w-4 shrink-0 fill-[#6b7a99] dark:fill-gray-500" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Zm0 4.2a2.8 2.8 0 0 1 2.8 2.8v1.2h.4a1 1 0 0 1 1 1v4.6a1 1 0 0 1-1 1H8.8a1 1 0 0 1-1-1V11.2a1 1 0 0 1 1-1h.4V9A2.8 2.8 0 0 1 12 6.2Zm0 1.6A1.2 1.2 0 0 0 10.8 9v1.2h2.4V9A1.2 1.2 0 0 0 12 7.8Z" />
-            </svg>
-            {{ t('payment.cashier.secureNote') }}
           </div>
+          <div class="text-center">
+            <button class="btn btn-secondary" @click="router.push('/purchase')">{{ t('payment.result.backToRecharge') }}</button>
+          </div>
+        </template>
 
-          <button v-if="!stripeSuccess" class="text-center text-xs text-gray-400 underline-offset-2 hover:underline dark:text-gray-500" @click="router.push('/purchase')">
-            {{ t('payment.cashier.back') }}
-          </button>
+        <!-- 错误状态 -->
+        <div v-if="stripeError && !showPaymentElement" class="card p-4">
+          <p class="text-sm text-red-600 dark:text-red-400">{{ stripeError }}</p>
+          <button class="btn btn-secondary mt-3 w-full" @click="router.push('/purchase')">{{ t('payment.result.backToRecharge') }}</button>
         </div>
       </template>
     </div>
-  </div>
+  </component>
 </template>
 
 <script setup lang="ts">
@@ -120,14 +98,14 @@ import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { usePaymentStore } from '@/stores/payment'
-import { useAppStore } from '@/stores/app'
 import { paymentAPI } from '@/api/payment'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import { isMobileDevice } from '@/utils/device'
 import { formatPaymentAmount, normalizePaymentCurrency } from '@/components/payment/currency'
 import { PAYMENT_RECOVERY_STORAGE_KEY, readPaymentRecoverySnapshot } from '@/components/payment/paymentFlow'
 import type { PaymentOrder } from '@/types/payment'
-import type { Appearance, Stripe, StripeElements } from '@stripe/stripe-js'
+import type { Stripe, StripeElements } from '@stripe/stripe-js'
+import AppLayout from '@/components/layout/AppLayout.vue'
 import Icon from '@/components/icons/Icon.vue'
 
 const i18n = useI18n()
@@ -136,10 +114,8 @@ const route = useRoute()
 const router = useRouter()
 const paymentStore = usePaymentStore()
 
-const appStore = useAppStore()
-// 收银台品牌：站点设置已按访问域名解析（多域名品牌）
-const siteName = computed(() => appStore.siteName)
-const siteLogo = computed(() => appStore.siteLogo)
+// 弹窗模式：指定支付宝或微信方式时跳过 AppLayout
+const isPopup = computed(() => !!route.query.method)
 
 const loading = ref(true)
 const initError = ref('')
@@ -152,8 +128,6 @@ const currency = ref('CNY')
 const wechatQrUrl = ref('')
 const redirecting = ref(false)
 const showPaymentElement = ref(false)
-// Apple Pay / Google Pay 一键按钮在当前设备可用时才显示
-const walletAvailable = ref(false)
 
 let disposed = false
 let stripeInstance: Stripe | null = null
@@ -185,13 +159,8 @@ onMounted(async () => {
       currency.value = normalizePaymentCurrency(res.data.currency)
     }
 
-    // 多个 Stripe 账户时必须用创建该订单的账户公钥，否则 Stripe.js 找不到这个 PaymentIntent；
-    // 老快照没有该字段时退回站点配置的公钥（按当前域名解析）。
-    let publishableKey = restored?.publishableKey || ''
-    if (!publishableKey) {
-      await paymentStore.fetchConfig()
-      publishableKey = paymentStore.config?.stripe_publishable_key || ''
-    }
+    await paymentStore.fetchConfig()
+    const publishableKey = paymentStore.config?.stripe_publishable_key
     if (!publishableKey) { initError.value = t('payment.stripeNotConfigured'); return }
 
     const { loadStripe } = await import('@stripe/stripe-js/pure')
@@ -270,71 +239,23 @@ async function confirmWechatPay(stripe: Stripe, clientSecret: string) {
   }
 }
 
-// 与 checkout 收银台一致的 Stripe Appearance（暗色模式用 Stripe night 主题）
-function cashierAppearance(isDark: boolean): Appearance {
-  if (isDark) {
-    return { theme: 'night', variables: { borderRadius: '10px', fontSizeBase: '14px' } }
-  }
-  return {
-    theme: 'stripe',
-    variables: {
-      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
-      colorPrimary: '#409eff',
-      colorText: '#1a1a1a',
-      colorTextPlaceholder: '#b9b9b9',
-      colorDanger: '#ef4444',
-      colorBackground: '#ffffff',
-      borderRadius: '10px',
-      fontSizeBase: '14px',
-    },
-    rules: {
-      '.Input': { border: '1px solid #e5e7eb', boxShadow: 'none', padding: '12px' },
-      '.Input:focus': { borderColor: '#409eff', boxShadow: '0 0 0 3px rgba(64, 158, 255, 0.12)' },
-      '.Label': { fontSize: '12px', color: '#666666' },
-    },
-  }
-}
-
-function paymentReturnUrl(): string {
-  return window.location.origin + '/payment/result?order_id=' + route.query.order_id + '&status=success'
-}
-
 function mountPaymentElement(stripe: Stripe, clientSecret: string) {
   if (disposed) return
   const isDark = document.documentElement.classList.contains('dark')
   const elements = stripe.elements({
     clientSecret,
-    appearance: cashierAppearance(isDark),
+    appearance: { theme: isDark ? 'night' : 'stripe', variables: { borderRadius: '8px' } },
   })
   elementsInstance = elements
-
-  // 钱包一键按钮（Apple Pay / Google Pay）：单独一个按钮，卡表单里不再重复出钱包
-  const expressCheckout = elements.create('expressCheckout', {
-    paymentMethods: { applePay: 'auto', googlePay: 'auto', link: 'never', paypal: 'never', amazonPay: 'never', klarna: 'never' },
-    buttonType: { applePay: 'plain', googlePay: 'plain' },
-    buttonHeight: 48,
-  })
-  expressCheckout.mount('#stripe-express-checkout')
-  expressCheckout.on('ready', (event) => {
-    walletAvailable.value = !!event?.availablePaymentMethods
-  })
-  expressCheckout.on('confirm', () => { void confirmElementsPayment() })
-
   const paymentElement = elements.create('payment', {
     layout: 'tabs',
     paymentMethodOrder: ['alipay', 'wechat_pay', 'card', 'link'],
-    wallets: { applePay: 'never', googlePay: 'never' },
   } as Record<string, unknown>)
   paymentElement.mount('#stripe-payment-element')
   paymentElement.on('ready', () => { stripeReady.value = true })
 }
 
 async function handleGenericPay() {
-  await confirmElementsPayment()
-}
-
-// 卡表单「支付」按钮与钱包按钮共用同一个确认流程
-async function confirmElementsPayment() {
   if (!stripeInstance || !elementsInstance || stripeSubmitting.value) return
   stripeSubmitting.value = true
   stripeError.value = ''
@@ -342,7 +263,7 @@ async function confirmElementsPayment() {
     const { error } = await stripeInstance.confirmPayment({
       elements: elementsInstance,
       confirmParams: {
-        return_url: paymentReturnUrl(),
+        return_url: window.location.origin + '/payment/result?order_id=' + route.query.order_id + '&status=success',
       },
       redirect: 'if_required',
     })

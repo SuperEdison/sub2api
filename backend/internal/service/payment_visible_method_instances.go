@@ -234,7 +234,7 @@ func (s *PaymentConfigService) resolveEnabledVisibleMethodInstance(
 		return nil, fmt.Errorf("query enabled payment providers: %w", err)
 	}
 
-	matching := s.filterInstancesByRequestHost(ctx, filterEnabledVisibleMethodInstances(instances, method))
+	matching := filterEnabledVisibleMethodInstances(instances, method)
 	providerKey, err := s.resolveVisibleMethodProviderKey(ctx, method, matching)
 	if err != nil {
 		return nil, err
